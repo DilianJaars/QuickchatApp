@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wire — chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0F1417;
+    --surface: #161C20;
+    --surface-raised: #1D2428;
+    --border: #2A3338;
+    --text: #E7EDF0;
+    --text-dim: #8695A0;
+    --accent: #5EEAD4;
+    --accent-dim: #2F6E64;
+    --amber: #F2B84B;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Inter', sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 760px;
+    height: 90vh;
+    max-height: 640px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 30px 60px -20px rgba(0,0,0,0.6);
+  }
+
+  /* Terminal-style tab bar */
+  .tabbar {
+    display: flex;
+    background: var(--surface-raised);
+    border-bottom: 1px solid var(--border);
+    padding: 0 8px;
+    flex-shrink: 0;
+  }
+
+  .tab {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    letter-spacing: 0.02em;
+    color: var(--text-dim);
+    padding: 12px 16px;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    transition: color 0.15s ease;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab.disabled { opacity: 0.35; pointer-events: none; }
+
+  .tab .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--text-dim);
+  }
+  .tab .dot.live { background: var(--accent); box-shadow: 0 0 0 3px rgba(94,234,212,0.15); }
+
+  .page { flex: 1; display: none; overflow: hidden; flex-direction: column; }
+  .page.active { display: flex; }
+
+  /* ---- Connect page ---- */
+  #page-connect { align-items: center; justify-content: center; padding: 32px; }
+  .connect-box { width: 100%; max-width: 320px; }
+  .connect-box h1 {
+    font-family: var(--mono);
+    font-size: 20px;
+    margin: 0 0 4px;
+    color: var(--text);
+  }
+  .connect-box .sub {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    margin: 0 0 24px;
+  }
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .field input {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    padding: 10px 12px;
+    border-radius: 6px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  .field input:focus { border-color: var(--accent); }
+
+  .btn {
+    width: 100%;
+    background: var(--accent);
+    color: #06201C;
+    border: none;
+    font-family: var(--mono);
+    font-weight: 600;
+    font-size: 13px;
+    padding: 11px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    letter-spacing: 0.03em;
+    transition: filter 0.15s ease, transform 0.1s ease;
+  }
+  .btn:hover { filter: brightness(1.08); }
+  .btn:active { transform: scale(0.99); }
+  .btn.ghost {
+    background: transparent;
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+  .btn.danger { background: #E8607A; color: #2A0910; }
+
+  .status-line {
+    font-family: var(--mono);
+    font-size: 12px;
+    margin-top: 14px;
+    min-height: 16px;
+    color: var(--text-dim);
+  }
+  .status-line.error { color: #E8607A; }
+
+  /* ---- Chat page ---- */
+  #page-chat { padding: 0; }
+  .chat-header {
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .chat-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .line {
+    font-size: 14px;
+    line-height: 1.6;
+    animation: fadein 0.2s ease;
+  }
+  @keyframes fadein { from { opacity: 0; transform: translateY(2px);} to { opacity: 1; transform: translateY(0);} }
+  .line .ts {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text-dim);
+    margin-right: 8px;
+  }
+  .line .user { color: var(--accent); font-weight: 600; }
+  .line.system { color: var(--amber); font-style: italic; font-size: 13px; }
+
+  .chat-input-row {
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px;
+    border-top: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .chat-input-row input {
+    flex: 1;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 6px;
+    font-family: var(--sans);
+    font-size: 14px;
+    outline: none;
+  }
+  .chat-input-row input:focus { border-color: var(--accent); }
+  .chat-input-row button {
+    background: var(--accent);
+    color: #06201C;
+    border: none;
+    font-family: var(--mono);
+    font-weight: 600;
+    padding: 0 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+
+  /* ---- Users page ---- */
+  #page-users { padding: 18px; overflow-y: auto; }
+  .users-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .user-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    margin-bottom: 8px;
+    font-size: 14px;
+  }
+  .user-row .avatar {
+    width: 26px; height: 26px; border-radius: 50%;
+    background: var(--accent-dim);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 12px;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .empty-state {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--text-dim);
+    text-align: center;
+    margin-top: 40px;
+  }
+
+  /* ---- Settings page ---- */
+  #page-settings { padding: 24px; overflow-y: auto; }
+  .settings-title {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text-dim);
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .setting-row .label { font-size: 14px; }
+  .setting-row .desc { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+
+  .switch {
+    position: relative;
+    width: 40px; height: 22px;
+    background: var(--border);
+    border-radius: 20px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+    flex-shrink: 0;
+  }
+  .switch.on { background: var(--accent-dim); }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 2px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: var(--text-dim);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .switch.on::after { transform: translateX(18px); background: var(--accent); }
+
+  select#font-size-select {
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-family: var(--sans);
+    font-size: 13px;
+  }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="tabbar">
+    <div class="tab active" data-page="connect" id="tab-connect">
+      <span class="dot" id="conn-dot"></span> connect
+    </div>
+    <div class="tab disabled" data-page="chat" id="tab-chat">chat</div>
+    <div class="tab disabled" data-page="users" id="tab-users">users</div>
+    <div class="tab disabled" data-page="settings" id="tab-settings">settings</div>
+  </div>
+
+  <!-- PAGE 1: CONNECT -->
+  <div class="page active" id="page-connect">
+    <div class="connect-box">
+      <h1>Wire</h1>
+      <p class="sub">// a small chat room</p>
+
+      <div class="field">
+        <label for="ws-url">Server URL</label>
+        <input id="ws-url" type="text" placeholder="wss://your-app.onrender.com" value="">
+      </div>
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" type="text" placeholder="e.g. ravi" autocomplete="off">
+      </div>
+
+      <button class="btn" id="connect-btn">Connect</button>
+      <div class="status-line" id="connect-status"></div>
+    </div>
+  </div>
+
+  <!-- PAGE 2: CHAT -->
+  <div class="page" id="page-chat">
+    <div class="chat-header">
+      <span id="chat-header-text">not connected</span>
+      <span id="chat-header-count"></span>
+    </div>
+    <div class="chat-log" id="chat-log"></div>
+    <div class="chat-input-row">
+      <input id="message-input" type="text" placeholder="Type a message..." autocomplete="off">
+      <button id="send-btn">Send</button>
+    </div>
+  </div>
+
+  <!-- PAGE 3: USERS -->
+  <div class="page" id="page-users">
+    <div class="users-title">Online now</div>
+    <div id="user-list"></div>
+  </div>
+
+  <!-- PAGE 4: SETTINGS -->
+  <div class="page" id="page-settings">
+    <div class="settings-title">Preferences</div>
+
+    <div class="setting-row">
+      <div>
+        <div class="label">Timestamps</div>
+        <div class="desc">Show a time next to each message</div>
+      </div>
+      <div class="switch on" id="timestamp-toggle"></div>
+    </div>
+
+    <div class="setting-row">
+      <div>
+        <div class="label">Font size</div>
+        <div class="desc">Chat log text size</div>
+      </div>
+      <select id="font-size-select">
+        <option value="13">Small</option>
+        <option value="14" selected>Medium</option>
+        <option value="16">Large</option>
+      </select>
+    </div>
+
+    <div class="setting-row" style="border-bottom:none; padding-top: 24px;">
+      <button class="btn danger" id="disconnect-btn" style="width:auto; padding: 10px 20px;">Disconnect</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  let socket = null;
+  let username = '';
+  let showTimestamps = true;
+
+  const tabs = ['connect', 'chat', 'users', 'settings'];
+
+  function goToPage(page) {
+    tabs.forEach(p => {
+      document.getElementById('page-' + p).classList.toggle('active', p === page);
+      document.getElementById('tab-' + p).classList.toggle('active', p === page);
+    });
+  }
+
+  tabs.forEach(p => {
+    document.getElementById('tab-' + p).addEventListener('click', (e) => {
+      if (e.currentTarget.classList.contains('disabled')) return;
+      goToPage(p);
+    });
+  });
+
+  function enableConnectedTabs(enabled) {
+    ['chat', 'users', 'settings'].forEach(p => {
+      document.getElementById('tab-' + p).classList.toggle('disabled', !enabled);
+    });
+    document.getElementById('conn-dot').classList.toggle('live', enabled);
+  }
+
+  // ---- Connect ----
+  document.getElementById('connect-btn').addEventListener('click', attemptConnect);
+  document.getElementById('username').addEventListener('keydown', e => {
+    if (e.key === 'Enter') attemptConnect();
+  });
+
+  function attemptConnect() {
+    const url = document.getElementById('ws-url').value.trim();
+    const user = document.getElementById('username').value.trim();
+    const statusEl = document.getElementById('connect-status');
+
+    if (!url || !user) {
+      statusEl.textContent = 'Please fill in both fields.';
+      statusEl.classList.add('error');
+      return;
+    }
+
+    statusEl.classList.remove('error');
+    statusEl.textContent = 'Connecting...';
+
+    try {
+      socket = new WebSocket(url);
+    } catch (err) {
+      statusEl.classList.add('error');
+      statusEl.textContent = 'Invalid server URL.';
+      return;
+    }
+
+    socket.onopen = () => {
+      username = user;
+      socket.send(username);
+      statusEl.textContent = '';
+      document.getElementById('chat-header-text').textContent =
+        'connected as ' + username;
+      enableConnectedTabs(true);
+      goToPage('chat');
+    };
+
+    socket.onmessage = (event) => handleServerLine(event.data);
+
+    socket.onerror = () => {
+      statusEl.classList.add('error');
+      statusEl.textContent = 'Could not connect. Check the URL.';
+    };
+
+    socket.onclose = () => {
+      appendSystemLine('Disconnected from server.');
+      enableConnectedTabs(false);
+    };
+  }
+
+  // ---- Chat ----
+  document.getElementById('send-btn').addEventListener('click', sendMessage);
+  document.getElementById('message-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') sendMessage();
+  });
+
+  function sendMessage() {
+    const input = document.getElementById('message-input');
+    const text = input.value.trim();
+    if (!text || !socket || socket.readyState !== WebSocket.OPEN) return;
+    socket.send(text);
+    input.value = '';
+  }
+
+  function handleServerLine(line) {
+    if (line.startsWith('MSG:')) {
+      appendChatLine(line.substring(4));
+    } else if (line.startsWith('USERLIST:')) {
+      const rest = line.substring('USERLIST:'.length);
+      const users = rest ? rest.split(',').filter(Boolean) : [];
+      updateUserList(users);
+    }
+  }
+
+  function appendChatLine(text) {
+    const log = document.getElementById('chat-log');
+    const div = document.createElement('div');
+    div.className = 'line';
+
+    let html = '';
+    if (showTimestamps) {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      html += `<span class="ts">${hh}:${mm}</span>`;
+    }
+
+    const match = text.match(/^\[(.+?)\]: (.*)$/);
+    if (match) {
+      html += `<span class="user">${escapeHtml(match[1])}</span> ${escapeHtml(match[2])}`;
+    } else {
+      div.classList.add('system');
+      html += escapeHtml(text);
+    }
+
+    div.innerHTML = html;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function appendSystemLine(text) {
+    const log = document.getElementById('chat-log');
+    const div = document.createElement('div');
+    div.className = 'line system';
+    div.textContent = text;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function escapeHtml(str) {
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  // ---- Users ----
+  function updateUserList(users) {
+    const container = document.getElementById('user-list');
+    document.getElementById('chat-header-count').textContent =
+      users.length ? users.length + ' online' : '';
+
+    if (users.length === 0) {
+      container.innerHTML = '<div class="empty-state">No one else here yet.</div>';
+      return;
+    }
+    container.innerHTML = users.map(u => {
+      const initial = u.charAt(0).toUpperCase();
+      const label = u === username ? u + ' (you)' : u;
+      return `<div class="user-row"><div class="avatar">${escapeHtml(initial)}</div>${escapeHtml(label)}</div>`;
+    }).join('');
+  }
+
+  // ---- Settings ----
+  const timestampToggle = document.getElementById('timestamp-toggle');
+  timestampToggle.addEventListener('click', () => {
+    showTimestamps = !showTimestamps;
+    timestampToggle.classList.toggle('on', showTimestamps);
+  });
+
+  document.getElementById('font-size-select').addEventListener('change', (e) => {
+    document.getElementById('chat-log').style.fontSize = e.target.value + 'px';
+  });
+
+  document.getElementById('disconnect-btn').addEventListener('click', () => {
+    if (socket) {
+      try { socket.send('/quit'); } catch (e) {}
+      socket.close();
+    }
+    document.getElementById('chat-log').innerHTML = '';
+    document.getElementById('user-list').innerHTML = '';
+    document.getElementById('connect-status').textContent = '';
+    enableConnectedTabs(false);
+    goToPage('connect');
+  });
+</script>
+
+</body>
+</html>
